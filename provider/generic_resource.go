@@ -298,6 +298,11 @@ func (r *genericResource) stateValue(name string, t tftypes.Type, obj client.Obj
 		}
 		return tftypes.NewValue(t, s), nil
 	}
+	if known(baseValue, hasBase) && !baseValue.IsNull() && t.Is(tftypes.String) {
+		if s, err := stringValue(baseValue); err == nil && sameTimestamp(name, s, raw) {
+			return baseValue, nil
+		}
+	}
 	value, err := fromWire(t, raw)
 	if err == nil && known(baseValue, hasBase) && equivalent(baseValue, value) {
 		// Same value; keep the planned one exactly (HCL numbers carry more precision than float64).

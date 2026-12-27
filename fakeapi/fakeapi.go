@@ -261,23 +261,24 @@ func (api *API) handle(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusNotFound, "not_found_error", "no route")
 }
 
-// normalizeTimestamps rewrites RFC 3339 strings as the real API returns them: UTC with milliseconds.
-func normalizeTimestamps(v any) any {
+// normalizeTimestamps rewrites RFC 3339 times in *_at fields as the real API returns them: UTC with milliseconds.
+func normalizeTimestamps(v any) {
 	switch value := v.(type) {
 	case map[string]any:
 		for k, item := range value {
-			value[k] = normalizeTimestamps(item)
+			if s, ok := item.(string); ok && strings.HasSuffix(k, "_at") {
+				if t, err := time.Parse(time.RFC3339, s); err == nil {
+					value[k] = t.UTC().Format("2006-01-02T15:04:05.000Z")
+				}
+				continue
+			}
+			normalizeTimestamps(item)
 		}
 	case []any:
-		for i, item := range value {
-			value[i] = normalizeTimestamps(item)
-		}
-	case string:
-		if t, err := time.Parse(time.RFC3339, value); err == nil {
-			return t.UTC().Format("2006-01-02T15:04:05.000Z")
+		for _, item := range value {
+			normalizeTimestamps(item)
 		}
 	}
-	return v
 }
 
 func withSecret(obj map[string]any, secret string) map[string]any {

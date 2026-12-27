@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"reflect"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
@@ -191,7 +192,11 @@ func jsonCovers(want, got any) bool {
 			return false
 		}
 		for key, value := range w {
-			if !jsonCovers(value, g[key]) {
+			// null detaches an escalation chain, so one attached elsewhere is drift.
+			if key == "escalation_chain_id" && value == nil && g[key] != nil {
+				return false
+			}
+			if !jsonCovers(value, g[key]) && !sameTimestamp(key, value, g[key]) {
 				return false
 			}
 		}
@@ -217,16 +222,21 @@ func jsonCovers(want, got any) bool {
 		return errA == nil && errB == nil && a.Cmp(b) == 0
 	case string:
 		g, ok := got.(string)
-		return ok && (w == g || sameInstant(w, g))
+		return ok && w == g
 	}
 	return reflect.DeepEqual(want, got)
 }
 
-// sameInstant reports whether two strings are the same RFC 3339 time: the API
-// returns timestamps in UTC with milliseconds, however they were written.
-func sameInstant(a, b string) bool {
-	x, errX := time.Parse(time.RFC3339, a)
-	y, errY := time.Parse(time.RFC3339, b)
+// sameTimestamp reports whether a timestamp field (named *_at) holds the same
+// time: the API returns them in UTC with milliseconds, however they were written.
+func sameTimestamp(name string, a, b any) bool {
+	s, okA := a.(string)
+	t, okB := b.(string)
+	if !strings.HasSuffix(name, "_at") || !okA || !okB {
+		return false
+	}
+	x, errX := time.Parse(time.RFC3339, s)
+	y, errY := time.Parse(time.RFC3339, t)
 	return errX == nil && errY == nil && x.Equal(y)
 }
 
@@ -307,7 +317,7 @@ func equivalent(a, b tftypes.Value) bool {
 	switch {
 	case t.Is(tftypes.String):
 		var x, y string
-		return a.As(&x) == nil && b.As(&y) == nil && (x == y || sameInstant(x, y))
+		return a.As(&x) == nil && b.As(&y) == nil && x == y
 	case t.Is(tftypes.Number):
 		var x, y big.Float
 		if a.As(&x) != nil || b.As(&y) != nil {
