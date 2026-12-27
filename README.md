@@ -1,21 +1,28 @@
 # Terraform provider for Maple
 
-Manage Maple dashboards, alert rules, alert destinations, uptime monitors, status pages, scrape targets
-and API keys as Terraform resources, through the public [v2 API](https://api.maple.dev/v2/docs).
+Manage Maple dashboards, alerting, SLOs, uptime monitors, status pages, ingest configuration and API keys
+as Terraform resources, through the public [v2 API](https://api.maple.dev/v2/docs).
 
 User docs: [maple.dev/docs/iac/terraform](https://maple.dev/docs/iac/terraform). Registry docs are
 generated into [`docs/`](docs) from the schema descriptions and [`examples/`](examples).
 
-| Resource                   | API                       |
-| -------------------------- | ------------------------- |
-| `maple_dashboard`          | `/v2/dashboards`          |
-| `maple_alert_destination`  | `/v2/alerts/destinations` |
-| `maple_alert_rule`         | `/v2/alerts/rules`        |
-| `maple_uptime_monitor`     | `/v2/uptime_monitors`     |
-| `maple_status_page`        | `/v2/status_pages`        |
-| `maple_scrape_target`      | `/v2/scrape_targets`      |
-| `maple_api_key`            | `/v2/api_keys`            |
-| `maple_ingest_keys` (data) | `/v2/ingest_keys`         |
+| Resource                   | API                              |
+| -------------------------- | -------------------------------- |
+| `maple_dashboard`          | `/v2/dashboards`                 |
+| `maple_alert_destination`  | `/v2/alerts/destinations`        |
+| `maple_alert_rule`         | `/v2/alerts/rules`               |
+| `maple_escalation_chain`   | `/v2/alerts/escalation_chains`   |
+| `maple_oncall_schedule`    | `/v2/alerts/oncall_schedules`    |
+| `maple_maintenance_window` | `/v2/alerts/maintenance_windows` |
+| `maple_slo`                | `/v2/slos`                       |
+| `maple_uptime_monitor`     | `/v2/uptime_monitors`            |
+| `maple_status_page`        | `/v2/status_pages`               |
+| `maple_scrape_target`      | `/v2/scrape_targets`             |
+| `maple_source`             | `/v2/sources`                    |
+| `maple_ingest_rule`        | `/v2/ingest_rules`               |
+| `maple_attribute_mapping`  | `/v2/attribute_mappings`         |
+| `maple_api_key`            | `/v2/api_keys`                   |
+| `maple_ingest_keys` (data) | `/v2/ingest_keys`                |
 
 ## How it works
 

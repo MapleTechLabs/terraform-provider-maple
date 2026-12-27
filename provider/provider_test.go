@@ -350,6 +350,142 @@ resource "maple_scrape_target" "node" {
 	})
 }
 
+func TestPagingResources(t *testing.T) {
+	api := fakeapi.New(t)
+	config := func(alerting, windows string) string {
+		return providerBlock(api) + fmt.Sprintf(`
+resource "maple_alert_destination" "incident_io" {
+  type                   = "incident-io"
+  name                   = "incident.io"
+  alert_source_config_id = "01ABC"
+  token                  = "t0ken"
+}
+
+resource "maple_oncall_schedule" "checkout" {
+  name      = "Checkout"
+  time_zone = "Europe/Berlin"
+  layers = jsonencode([{
+    name         = "Primary"
+    participants = ["user_1"]
+    rotation     = { kind = "weekly", handoff_weekday = "mon", handoff_time = "09:00" }
+    # The API returns this as 2027-01-04T08:00:00.000Z; that is not drift.
+    starts_at    = "2027-01-04T09:00:00+01:00"
+  }])
+}
+
+resource "maple_escalation_chain" "checkout" {
+  name = "Checkout"
+  steps = jsonencode([{
+    targets      = [{ type = "schedule", schedule_id = maple_oncall_schedule.checkout.id }]
+    wait_minutes = 10
+  }])
+}
+
+resource "maple_maintenance_window" "db" {
+  name     = "Database"
+  matchers = jsonencode({ services = ["postgres"] })
+  schedule = jsonencode(%s)
+}
+
+resource "maple_slo" "checkout" {
+  name           = "Checkout availability"
+  service_name   = "checkout"
+  sli            = jsonencode({ type = "availability" })
+  target_percent = 99.9
+  alerting       = jsonencode({ %s })
+}
+`, windows, alerting)
+	}
+	once := `{ type = "once", starts_at = "2027-02-01T00:00:00Z", ends_at = "2027-02-01T02:00:00Z" }`
+	weekly := `{ type = "weekly", time_zone = "Europe/Berlin", days = ["sat"], start_time = "02:00", duration_minutes = 90 }`
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config: config(`critical_destination_ids = [maple_alert_destination.incident_io.id]`, once),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestMatchResourceAttr("maple_slo.checkout", "id", regexp.MustCompile(`^slo_`)),
+					resource.TestCheckResourceAttr("maple_slo.checkout", "window_days", "30"),
+					resource.TestCheckResourceAttr("maple_escalation_chain.checkout", "repeat_count", "0"),
+					resource.TestCheckResourceAttr("maple_alert_destination.incident_io", "token", "t0ken"),
+				),
+			},
+			{
+				// The API keeps a destination list that is left out, so dropping one sends [].
+				Config: config(`enabled = false`, weekly),
+				Check: func(*terraform.State) error {
+					alerting, _ := api.LastBody("PATCH", "/v2/slos/")["alerting"].(map[string]any)
+					if ids, ok := alerting["critical_destination_ids"].([]any); !ok || len(ids) != 0 {
+						return fmt.Errorf("PATCH should clear critical_destination_ids, got %v", alerting)
+					}
+					return nil
+				},
+			},
+			{ResourceName: "maple_escalation_chain.checkout", ImportState: true, ImportStateVerify: true},
+			{ResourceName: "maple_maintenance_window.db", ImportState: true, ImportStateVerify: true},
+		},
+	})
+}
+
+func TestIngestResources(t *testing.T) {
+	api := fakeapi.New(t)
+	config := func(source string) string {
+		return providerBlock(api) + fmt.Sprintf(`
+resource "maple_ingest_rule" "debug" {
+  name       = "Drop debug logs"
+  signals    = ["logs"]
+  conditions = jsonencode([{ field = "severity", op = "lt", value = "info" }])
+  action     = jsonencode({ type = "drop", keep_percent = 0 })
+}
+
+resource "maple_attribute_mapping" "tenant" {
+  name           = "Tenant"
+  source_context = "span"
+  source_key     = "tenant"
+  target_key     = "tenant.id"
+  operation      = "move"
+}
+
+resource "maple_source" "checkout" {
+  name     = "Checkout"
+  platform = "nodejs"
+  %s
+}
+`, source)
+	}
+	var secret string
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config: config(`
+  allowed_signals     = ["traces"]
+  expires_at          = "2027-06-01T00:00:00Z"
+  resource_attributes = jsonencode([{ key = "team", value = "checkout", mode = "set" }])`),
+				Check: resource.ComposeTestCheckFunc(
+					resource.TestCheckResourceAttr("maple_source.checkout", "expires_at", "2027-06-01T00:00:00Z"),
+					resource.TestMatchResourceAttr("maple_source.checkout", "secret", regexp.MustCompile(`^maple_src_`)),
+					captureAttr("maple_source.checkout", "secret", &secret),
+				),
+			},
+			{
+				// The token is only returned once, so an update keeps it; signals clear with null.
+				Config: config(""),
+				Check: func(s *terraform.State) error {
+					body := api.LastBody("PATCH", "/v2/sources/")
+					if signals, ok := body["allowed_signals"]; !ok || signals != nil {
+						return fmt.Errorf("PATCH should send allowed_signals = null, got %v", body)
+					}
+					return resource.TestCheckResourceAttr("maple_source.checkout", "secret", secret)(s)
+				},
+			},
+			{ResourceName: "maple_ingest_rule.debug", ImportState: true, ImportStateVerify: true},
+			{ResourceName: "maple_attribute_mapping.tenant", ImportState: true, ImportStateVerify: true},
+			{ResourceName: "maple_source.checkout", ImportState: true, ImportStateVerify: true, ImportStateVerifyIgnore: []string{"secret"}},
+		},
+	})
+}
+
 func TestIngestKeysDataSource(t *testing.T) {
 	api := fakeapi.New(t)
 	resource.UnitTest(t, resource.TestCase{

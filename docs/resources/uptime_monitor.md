@@ -3,12 +3,12 @@
 page_title: "maple_uptime_monitor Resource - maple"
 subcategory: ""
 description: |-
-  An HTTP, TCP, DNS or heartbeat uptime monitor.
+  An HTTP, TCP, DNS, multistep or heartbeat uptime monitor.
 ---
 
 # maple_uptime_monitor (Resource)
 
-An HTTP, TCP, DNS or heartbeat uptime monitor.
+An HTTP, TCP, DNS, multistep or heartbeat uptime monitor.
 
 ## Example Usage
 
@@ -51,7 +51,7 @@ output "backup_heartbeat_url" {
 
 ### Required
 
-- `config` (String) The check, with `type` `http`, `tcp`, `dns` or `heartbeat`. Write it with `jsonencode(...)`. Changing `type` replaces the monitor.
+- `config` (String) The check, with `type` `http`, `tcp`, `dns`, `multistep` or `heartbeat`. Write it with `jsonencode(...)`. Changing `type` replaces the monitor.
 - `name` (String) Display name.
 
 ### Optional
