@@ -363,7 +363,7 @@ func sloDef() resourceDef {
 				"description":    schema.StringAttribute{Optional: true, Description: "Shown under the SLO name."},
 				"service_name":   schema.StringAttribute{Required: true, Description: "The service the SLO measures."},
 				"environments":   stringList("Only count these `deployment.environment` values.", false),
-				"sli":            jsonAttribute("What counts as a good request: `{ type = \"availability\" }` or `{ type = \"latency\", threshold_ms = 300 }`.", true, false),
+				"sli":            jsonAttribute("What counts as a good request: `{ type = \"availability\" }` or `{ type = \"latency\", threshold_ms = 250 }`. `threshold_ms` is 50, 100, 250, 500, 1000, 2500, 5000 or 10000.", true, false),
 				"target_percent": schema.NumberAttribute{Required: true, Description: "Share of good requests to keep, e.g. `99.9`."},
 				"window_days":    schema.Int64Attribute{Optional: true, Computed: true, Description: "Rolling window: 7, 28 or 30 (default)."},
 				"alerting":       jsonAttribute("Burn rate alerts: `{ enabled, critical_destination_ids, warning_destination_ids }`. Fast burns page the critical destinations, slow burns the warning ones.", false, true),

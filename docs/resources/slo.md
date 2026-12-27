@@ -34,7 +34,7 @@ resource "maple_slo" "checkout_availability" {
 
 - `name` (String) Display name.
 - `service_name` (String) The service the SLO measures.
-- `sli` (String) What counts as a good request: `{ type = "availability" }` or `{ type = "latency", threshold_ms = 300 }`. Write it with `jsonencode(...)`.
+- `sli` (String) What counts as a good request: `{ type = "availability" }` or `{ type = "latency", threshold_ms = 250 }`. `threshold_ms` is 50, 100, 250, 500, 1000, 2500, 5000 or 10000. Write it with `jsonencode(...)`.
 - `target_percent` (Number) Share of good requests to keep, e.g. `99.9`.
 
 ### Optional
