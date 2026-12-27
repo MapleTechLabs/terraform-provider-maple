@@ -1,3 +1,15 @@
+resource "maple_alert_destination" "pagerduty" {
+  type            = "pagerduty"
+  name            = "Primary on-call"
+  integration_key = var.pagerduty_integration_key
+}
+
+resource "maple_alert_destination" "team_email" {
+  type            = "email"
+  name            = "Checkout team"
+  member_user_ids = ["user_2abc…"]
+}
+
 resource "maple_slo" "checkout_availability" {
   name           = "Checkout availability"
   service_name   = "checkout"
