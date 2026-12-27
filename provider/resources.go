@@ -280,7 +280,7 @@ func scrapeTargetDef() resourceDef {
 					Description: "`none` (default), `bearer`, `basic` or `token`.",
 					Validators:  oneOf("none", "bearer", "basic", "token", "planetscale_oauth", "supabase_oauth"),
 				},
-				"auth_credentials": schema.StringAttribute{Optional: true, Sensitive: true, Description: "Credentials for `auth_type`. Write-only in the API."},
+				"auth_credentials": schema.StringAttribute{Optional: true, Sensitive: true, Description: "Credentials for `auth_type`, as JSON: `{ token }` for `bearer`, `{ username, password }` for `basic`, `{ tokenId, tokenSecret }` for `token`. Write-only in the API."},
 				"service_name":     schema.StringAttribute{Optional: true, Description: "`service.name` given to the scraped series."},
 				"enabled":          schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the target is scraped. Defaults to `true`."},
 			},

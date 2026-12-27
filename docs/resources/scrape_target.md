@@ -18,7 +18,7 @@ resource "maple_scrape_target" "node_exporter" {
   url                     = "https://metrics.example.com/metrics"
   scrape_interval_seconds = 30
   auth_type               = "bearer"
-  auth_credentials        = var.metrics_token
+  auth_credentials        = jsonencode({ token = var.metrics_token })
   service_name            = "infra"
 }
 ```
@@ -32,7 +32,7 @@ resource "maple_scrape_target" "node_exporter" {
 
 ### Optional
 
-- `auth_credentials` (String, Sensitive) Credentials for `auth_type`. Write-only in the API.
+- `auth_credentials` (String, Sensitive) Credentials for `auth_type`, as JSON: `{ token }` for `bearer`, `{ username, password }` for `basic`, `{ tokenId, tokenSecret }` for `token`. Write-only in the API.
 - `auth_type` (String) `none` (default), `bearer`, `basic` or `token`.
 - `enabled` (Boolean) Whether the target is scraped. Defaults to `true`.
 - `exclude_branches` (List of String) `planetscale`: skip these branches.
