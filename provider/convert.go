@@ -7,6 +7,8 @@ import (
 	"math/big"
 	"reflect"
 	"sort"
+	"strings"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-go/tftypes"
 )
@@ -190,7 +192,11 @@ func jsonCovers(want, got any) bool {
 			return false
 		}
 		for key, value := range w {
-			if !jsonCovers(value, g[key]) {
+			// null detaches an escalation chain, so one attached elsewhere is drift.
+			if key == "escalation_chain_id" && value == nil && g[key] != nil {
+				return false
+			}
+			if !jsonCovers(value, g[key]) && !sameTimestamp(key, value, g[key]) {
 				return false
 			}
 		}
@@ -214,8 +220,24 @@ func jsonCovers(want, got any) bool {
 		a, _, errA := big.ParseFloat(w.String(), 10, 512, big.ToNearestEven)
 		b, _, errB := big.ParseFloat(g.String(), 10, 512, big.ToNearestEven)
 		return errA == nil && errB == nil && a.Cmp(b) == 0
+	case string:
+		g, ok := got.(string)
+		return ok && w == g
 	}
 	return reflect.DeepEqual(want, got)
+}
+
+// sameTimestamp reports whether a timestamp field (named *_at) holds the same
+// time: the API returns them in UTC with milliseconds, however they were written.
+func sameTimestamp(name string, a, b any) bool {
+	s, okA := a.(string)
+	t, okB := b.(string)
+	if !strings.HasSuffix(name, "_at") || !okA || !okB {
+		return false
+	}
+	x, errX := time.Parse(time.RFC3339, s)
+	y, errY := time.Parse(time.RFC3339, t)
+	return errX == nil && errY == nil && x.Equal(y)
 }
 
 func parseJSON(s string) (any, error) {
@@ -283,7 +305,7 @@ func writeCanonical(buf *bytes.Buffer, v any) error {
 }
 
 // equivalent compares values the way the API stores them: numbers at float64
-// precision, everything else exactly.
+// precision, timestamps as instants, everything else exactly.
 func equivalent(a, b tftypes.Value) bool {
 	if !a.Type().Equal(b.Type()) || a.IsNull() != b.IsNull() || !a.IsKnown() || !b.IsKnown() {
 		return false
@@ -293,6 +315,9 @@ func equivalent(a, b tftypes.Value) bool {
 	}
 	t := a.Type()
 	switch {
+	case t.Is(tftypes.String):
+		var x, y string
+		return a.As(&x) == nil && b.As(&y) == nil && x == y
 	case t.Is(tftypes.Number):
 		var x, y big.Float
 		if a.As(&x) != nil || b.As(&y) != nil {

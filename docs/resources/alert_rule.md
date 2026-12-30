@@ -75,7 +75,7 @@ resource "maple_alert_rule" "checkout_latency" {
 - `tags` (Set of String) Up to 20 lowercase tags.
 - `threshold` (Number) Breach threshold. Error rates are 0 to 1 ratios.
 - `threshold_upper` (Number) Upper bound for `between` and `not_between`.
-- `thresholds` (String) Tiered thresholds, one per severity, as an alternative to `severity` + `threshold`: a list of `{ severity, value, upper, recovery_value, destination_ids }`. Read back from the API when unset. Write it with `jsonencode(...)`.
+- `thresholds` (String) Tiered thresholds, one per severity, as an alternative to `severity` + `threshold`: a list of `{ severity, value, upper, recovery_value, destination_ids, escalation_chain_id }`. Set `escalation_chain_id = null` to detach a chain; leaving it out keeps the current one. Read back from the API when unset. Write it with `jsonencode(...)`.
 
 ### Read-Only
 

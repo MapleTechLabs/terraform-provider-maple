@@ -39,10 +39,11 @@ resource "maple_alert_destination" "team_email" {
 ### Required
 
 - `name` (String) Display name.
-- `type` (String) Channel type: `pagerduty`, `webhook`, `discord`, `telegram`, `google-chat`, `email` or `chat`. Changing it replaces the destination.
+- `type` (String) Channel type: `pagerduty`, `webhook`, `discord`, `telegram`, `google-chat`, `microsoft-teams`, `incident-io`, `linear`, `email` or `chat`. Changing it replaces the destination.
 
 ### Optional
 
+- `alert_source_config_id` (String) `incident-io`: the ID of the HTTP alert source in incident.io.
 - `bot_token` (String, Sensitive) `telegram`: the bot token.
 - `channel_id` (String) `chat`: the channel to post to.
 - `chat_id` (String) `telegram`: the chat to post to.
@@ -50,8 +51,10 @@ resource "maple_alert_destination" "team_email" {
 - `integration_key` (String, Sensitive) `pagerduty`: the Events API v2 integration key.
 - `member_user_ids` (List of String) `email`: the organization members to email.
 - `signing_secret` (String, Sensitive) `webhook`: secret used to sign each request (optional).
+- `team_id` (String) `linear`: the team that gets an issue per incident. Connect Linear in Maple first.
+- `token` (String, Sensitive) `incident-io`: the alert source's token.
 - `url` (String, Sensitive) `webhook`: the URL Maple POSTs to. Sensitive, since webhook URLs often carry a token.
-- `webhook_url` (String, Sensitive) `discord`, `google-chat`: the channel webhook URL.
+- `webhook_url` (String, Sensitive) `discord`, `google-chat`, `microsoft-teams`: the channel webhook URL.
 - `workspace_id` (String) `chat`: the linked chat workspace. Changing it replaces the destination.
 
 ### Read-Only

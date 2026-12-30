@@ -19,6 +19,9 @@ func TestJSONCoversToleratesServerAdditions(t *testing.T) {
 		{`{"section_id":null}`, `{}`, true},
 		{`{"url":"a"}`, `{"url":"b"}`, false},
 		{`[{"id":"w1"}]`, `[{"id":"w1"},{"id":"w2"}]`, false},
+		{`{"escalation_chain_id":null}`, `{"escalation_chain_id":"esc_1"}`, false},
+		{`{"starts_at":"2027-06-01T01:00:00+01:00"}`, `{"starts_at":"2027-06-01T00:00:00.000Z"}`, true},
+		{`{"value":"2027-06-01T01:00:00+01:00"}`, `{"value":"2027-06-01T00:00:00.000Z"}`, false},
 		{`{"headers":{"a":"1"}}`, `{"headers":{}}`, false},
 	}
 	for _, c := range cases {

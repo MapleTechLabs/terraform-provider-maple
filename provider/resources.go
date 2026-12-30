@@ -56,16 +56,19 @@ func alertDestinationDef() resourceDef {
 		typeName:   "alert_destination",
 		collection: "/v2/alerts/destinations",
 		fields: map[string]field{
-			"integration_key": {writeOnly: true},
-			"url":             {writeOnly: true},
-			"signing_secret":  {writeOnly: true},
-			"webhook_url":     {writeOnly: true},
-			"bot_token":       {writeOnly: true},
-			"chat_id":         {writeOnly: true},
-			"workspace_id":    {writeOnly: true, createOnly: true},
-			"channel_id":      {writeOnly: true},
-			"channel_label":   {readOnly: true},
-			"summary":         {readOnly: true},
+			"integration_key":        {writeOnly: true},
+			"url":                    {writeOnly: true},
+			"signing_secret":         {writeOnly: true},
+			"webhook_url":            {writeOnly: true},
+			"bot_token":              {writeOnly: true},
+			"chat_id":                {writeOnly: true},
+			"alert_source_config_id": {writeOnly: true},
+			"token":                  {writeOnly: true},
+			"team_id":                {writeOnly: true},
+			"workspace_id":           {writeOnly: true, createOnly: true},
+			"channel_id":             {writeOnly: true},
+			"channel_label":          {readOnly: true},
+			"summary":                {readOnly: true},
 		},
 		schema: schema.Schema{
 			Description: "A notification channel that alert rules and uptime monitors deliver to. Credentials are write-only in the API, so Terraform cannot detect changes made to them outside Terraform.",
@@ -73,19 +76,22 @@ func alertDestinationDef() resourceDef {
 				"id": idAttribute("dest"),
 				"type": schema.StringAttribute{
 					Required:      true,
-					Description:   "Channel type: `pagerduty`, `webhook`, `discord`, `telegram`, `google-chat`, `email` or `chat`. Changing it replaces the destination.",
-					Validators:    oneOf("pagerduty", "webhook", "discord", "telegram", "google-chat", "email", "chat"),
+					Description:   "Channel type: `pagerduty`, `webhook`, `discord`, `telegram`, `google-chat`, `microsoft-teams`, `incident-io`, `linear`, `email` or `chat`. Changing it replaces the destination.",
+					Validators:    oneOf("pagerduty", "webhook", "discord", "telegram", "google-chat", "microsoft-teams", "incident-io", "linear", "email", "chat"),
 					PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
 				},
-				"name":            schema.StringAttribute{Required: true, Description: "Display name."},
-				"enabled":         schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether deliveries are sent. Defaults to `true`."},
-				"integration_key": secret("`pagerduty`: the Events API v2 integration key."),
-				"url":             schema.StringAttribute{Optional: true, Sensitive: true, Description: "`webhook`: the URL Maple POSTs to. Sensitive, since webhook URLs often carry a token."},
-				"signing_secret":  secret("`webhook`: secret used to sign each request (optional)."),
-				"webhook_url":     secret("`discord`, `google-chat`: the channel webhook URL."),
-				"bot_token":       secret("`telegram`: the bot token."),
-				"chat_id":         schema.StringAttribute{Optional: true, Description: "`telegram`: the chat to post to."},
-				"member_user_ids": stringList("`email`: the organization members to email.", false),
+				"name":                   schema.StringAttribute{Required: true, Description: "Display name."},
+				"enabled":                schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether deliveries are sent. Defaults to `true`."},
+				"integration_key":        secret("`pagerduty`: the Events API v2 integration key."),
+				"url":                    schema.StringAttribute{Optional: true, Sensitive: true, Description: "`webhook`: the URL Maple POSTs to. Sensitive, since webhook URLs often carry a token."},
+				"signing_secret":         secret("`webhook`: secret used to sign each request (optional)."),
+				"webhook_url":            secret("`discord`, `google-chat`, `microsoft-teams`: the channel webhook URL."),
+				"bot_token":              secret("`telegram`: the bot token."),
+				"chat_id":                schema.StringAttribute{Optional: true, Description: "`telegram`: the chat to post to."},
+				"alert_source_config_id": schema.StringAttribute{Optional: true, Description: "`incident-io`: the ID of the HTTP alert source in incident.io."},
+				"token":                  secret("`incident-io`: the alert source's token."),
+				"team_id":                schema.StringAttribute{Optional: true, Description: "`linear`: the team that gets an issue per incident. Connect Linear in Maple first."},
+				"member_user_ids":        stringList("`email`: the organization members to email.", false),
 				"workspace_id": schema.StringAttribute{
 					Optional:      true,
 					Description:   "`chat`: the linked chat workspace. Changing it replaces the destination.",
@@ -138,7 +144,7 @@ func alertRuleDef() resourceDef {
 				},
 				"threshold":       schema.NumberAttribute{Optional: true, Computed: true, Description: "Breach threshold. Error rates are 0 to 1 ratios."},
 				"threshold_upper": schema.NumberAttribute{Optional: true, Description: "Upper bound for `between` and `not_between`."},
-				"thresholds":      jsonAttribute("Tiered thresholds, one per severity, as an alternative to `severity` + `threshold`: a list of `{ severity, value, upper, recovery_value, destination_ids }`. Read back from the API when unset.", false, true),
+				"thresholds":      jsonAttribute("Tiered thresholds, one per severity, as an alternative to `severity` + `threshold`: a list of `{ severity, value, upper, recovery_value, destination_ids, escalation_chain_id }`. Set `escalation_chain_id = null` to detach a chain; leaving it out keeps the current one. Read back from the API when unset.", false, true),
 				"destination_ids": schema.ListAttribute{
 					ElementType: types.StringType, Optional: true, Computed: true,
 					Description: "`dest_…` IDs to notify, typically `maple_alert_destination.<name>.id`.",
@@ -274,7 +280,7 @@ func scrapeTargetDef() resourceDef {
 					Description: "`none` (default), `bearer`, `basic` or `token`.",
 					Validators:  oneOf("none", "bearer", "basic", "token", "planetscale_oauth", "supabase_oauth"),
 				},
-				"auth_credentials": schema.StringAttribute{Optional: true, Sensitive: true, Description: "Credentials for `auth_type`. Write-only in the API."},
+				"auth_credentials": schema.StringAttribute{Optional: true, Sensitive: true, Description: "Credentials for `auth_type`, as JSON: `{ token }` for `bearer`, `{ username, password }` for `basic`, `{ tokenId, tokenSecret }` for `token`. Write-only in the API."},
 				"service_name":     schema.StringAttribute{Optional: true, Description: "`service.name` given to the scraped series."},
 				"enabled":          schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the target is scraped. Defaults to `true`."},
 			},
@@ -299,19 +305,19 @@ func uptimeMonitorDef() resourceDef {
 			config, _ := body["config"].(map[string]any)
 			kind, _ := config["type"].(string)
 			if kind == "" {
-				return fmt.Errorf("config must have a type: http, tcp, dns or heartbeat")
+				return fmt.Errorf("config must have a type: http, tcp, dns, multistep or heartbeat")
 			}
 			body["kind"] = kind
 			return nil
 		},
 		schema: schema.Schema{
-			Description: "An HTTP, TCP, DNS or heartbeat uptime monitor.",
+			Description: "An HTTP, TCP, DNS, multistep or heartbeat uptime monitor.",
 			Attributes: map[string]schema.Attribute{
 				"id":   idAttribute("upm"),
 				"name": schema.StringAttribute{Required: true, Description: "Display name."},
 				"config": schema.StringAttribute{
 					Required: true,
-					Description: "The check, with `type` `http`, `tcp`, `dns` or `heartbeat`. Write it with `jsonencode(...)`. " +
+					Description: "The check, with `type` `http`, `tcp`, `dns`, `multistep` or `heartbeat`. Write it with `jsonencode(...)`. " +
 						"Changing `type` replaces the monitor.",
 					Validators:    []validator.String{jsonValidator{}},
 					PlanModifiers: []planmodifier.String{configTypeChangeReplaces()},
@@ -324,6 +330,180 @@ func uptimeMonitorDef() resourceDef {
 				"destination_ids":  stringList("`dest_…` IDs notified when the monitor goes down or recovers.", false),
 				"heartbeat_url":    readOnlyString("`heartbeat`: the URL your job pings."),
 				"alert_rule_id":    schema.StringAttribute{Computed: true, Description: "The alert rule that delivers this monitor's notifications."},
+			},
+		},
+	}
+}
+
+func sloDef() resourceDef {
+	return resourceDef{
+		typeName:   "slo",
+		collection: "/v2/slos",
+		fields: map[string]field{
+			"sli":           {json: true},
+			"alerting":      {json: true},
+			"alert_rule_id": {readOnly: true},
+		},
+		prepareBody: func(body map[string]any, _ bool) error {
+			// The API keeps the destinations of a list left out of `alerting`.
+			if alerting, ok := body["alerting"].(map[string]any); ok {
+				for _, key := range []string{"critical_destination_ids", "warning_destination_ids"} {
+					if alerting[key] == nil {
+						alerting[key] = []any{}
+					}
+				}
+			}
+			return nil
+		},
+		schema: schema.Schema{
+			Description: "A service level objective with burn rate alerts.",
+			Attributes: map[string]schema.Attribute{
+				"id":             idAttribute("slo"),
+				"name":           schema.StringAttribute{Required: true, Description: "Display name."},
+				"description":    schema.StringAttribute{Optional: true, Description: "Shown under the SLO name."},
+				"service_name":   schema.StringAttribute{Required: true, Description: "The service the SLO measures."},
+				"environments":   stringList("Only count these `deployment.environment` values.", false),
+				"sli":            jsonAttribute("What counts as a good request: `{ type = \"availability\" }` or `{ type = \"latency\", threshold_ms = 250 }`. `threshold_ms` is 50, 100, 250, 500, 1000, 2500, 5000 or 10000.", true, false),
+				"target_percent": schema.NumberAttribute{Required: true, Description: "Share of good requests to keep, e.g. `99.9`."},
+				"window_days":    schema.Int64Attribute{Optional: true, Computed: true, Description: "Rolling window: 7, 28 or 30 (default)."},
+				"alerting":       jsonAttribute("Burn rate alerts: `{ enabled, critical_destination_ids, warning_destination_ids }`. Fast burns page the critical destinations, slow burns the warning ones.", false, true),
+				"alert_rule_id":  schema.StringAttribute{Computed: true, Description: "The alert rule that evaluates the burn rate."},
+			},
+		},
+	}
+}
+
+func escalationChainDef() resourceDef {
+	return resourceDef{
+		typeName:   "escalation_chain",
+		collection: "/v2/alerts/escalation_chains",
+		fields:     map[string]field{"steps": {json: true}},
+		schema: schema.Schema{
+			Description: "Who gets notified, in order, until someone acknowledges an incident. Attach it to a `maple_alert_rule` with `escalation_chain_id` in `thresholds`. A chain a rule still uses cannot be deleted.",
+			Attributes: map[string]schema.Attribute{
+				"id":           idAttribute("esc"),
+				"name":         schema.StringAttribute{Required: true, Description: "Display name."},
+				"description":  schema.StringAttribute{Optional: true, Description: "Free-form notes."},
+				"steps":        jsonAttribute("The steps in order, a list of `{ targets, wait_minutes }`. A target is `{ type = \"destination\", destination_id }`, `{ type = \"user\", user_id }` or `{ type = \"schedule\", schedule_id }`.", true, false),
+				"repeat_count": schema.Int64Attribute{Optional: true, Computed: true, Description: "Extra passes over the whole chain after the first."},
+			},
+		},
+	}
+}
+
+func onCallScheduleDef() resourceDef {
+	return resourceDef{
+		typeName:   "oncall_schedule",
+		collection: "/v2/alerts/oncall_schedules",
+		fields:     map[string]field{"layers": {json: true}},
+		schema: schema.Schema{
+			Description: "An on-call rotation. Page whoever is on call with a `schedule` target in a `maple_escalation_chain`. Overrides are managed in Maple.",
+			Attributes: map[string]schema.Attribute{
+				"id":          idAttribute("onc"),
+				"name":        schema.StringAttribute{Required: true, Description: "Display name."},
+				"description": schema.StringAttribute{Optional: true, Description: "Free-form notes."},
+				"time_zone":   schema.StringAttribute{Required: true, Description: "IANA time zone the handoffs and restrictions use, e.g. `Europe/Berlin`."},
+				"layers": jsonAttribute("The layers, bottom first, a list of `{ name, participants, rotation, starts_at, restrictions }`. "+
+					"`participants` are `user_…` IDs. `rotation` is `{ kind = \"daily\", handoff_time }`, `{ kind = \"weekly\", handoff_weekday = \"mon\", handoff_time = \"09:00\" }` or `{ kind = \"custom\", length_hours }`. "+
+					"`restrictions` limits the layer to weekly windows of `{ weekdays, start_time, end_time }`.", true, false),
+			},
+		},
+	}
+}
+
+func maintenanceWindowDef() resourceDef {
+	return resourceDef{
+		typeName:   "maintenance_window",
+		collection: "/v2/alerts/maintenance_windows",
+		fields:     map[string]field{"matchers": {json: true}, "schedule": {json: true}},
+		schema: schema.Schema{
+			Description: "A planned window that holds back alert notifications, once or every week.",
+			Attributes: map[string]schema.Attribute{
+				"id":       idAttribute("mw"),
+				"name":     schema.StringAttribute{Required: true, Description: "Display name."},
+				"reason":   schema.StringAttribute{Optional: true, Description: "Why the window exists."},
+				"matchers": jsonAttribute("Which alerts it covers: `{ rule_ids, tags, services, environments }`, each a list.", true, false),
+				"schedule": jsonAttribute("`{ type = \"once\", starts_at, ends_at }` or `{ type = \"weekly\", time_zone, days, start_time, duration_minutes }`.", true, false),
+				"enabled":  schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the window applies. Defaults to `true`."},
+			},
+		},
+	}
+}
+
+func ingestRuleDef() resourceDef {
+	return resourceDef{
+		typeName:   "ingest_rule",
+		collection: "/v2/ingest_rules",
+		fields:     map[string]field{"conditions": {json: true, jsonList: true}, "action": {json: true}},
+		schema: schema.Schema{
+			Description: "A rule applied before telemetry is stored or billed: drop or sample matching records, redact values, or parse logs into attributes.",
+			Attributes: map[string]schema.Attribute{
+				"id":       idAttribute("irule"),
+				"name":     schema.StringAttribute{Required: true, Description: "Display name."},
+				"enabled":  schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the rule applies. Defaults to `true`."},
+				"position": schema.Int64Attribute{Optional: true, Computed: true, Description: "Redact and parse rules run in ascending position. Defaults to after the last rule."},
+				"signals": schema.ListAttribute{
+					ElementType: types.StringType, Required: true,
+					Description: "The signals it applies to: `traces`, `logs`, `metrics`.",
+				},
+				"conditions": jsonAttribute("Conditions that must all match, a list of `{ field, key, op, value, values }`. Unset matches everything.", false, false),
+				"action":     jsonAttribute("`{ type = \"drop\", keep_percent }`, `{ type = \"redact\", keys, detectors, patterns, scopes, method }` or `{ type = \"parse\", steps }`.", true, false),
+			},
+		},
+	}
+}
+
+func attributeMappingDef() resourceDef {
+	return resourceDef{
+		typeName:   "attribute_mapping",
+		collection: "/v2/attribute_mappings",
+		schema: schema.Schema{
+			Description: "Copies or renames an attribute as telemetry arrives.",
+			Attributes: map[string]schema.Attribute{
+				"id":             idAttribute("amap"),
+				"name":           schema.StringAttribute{Required: true, Description: "Display name."},
+				"source_context": schema.StringAttribute{Required: true, Description: "Where to read `source_key`: `span` or `resource` attributes.", Validators: oneOf("span", "resource")},
+				"source_key":     schema.StringAttribute{Required: true, Description: "The attribute to read."},
+				"target_key":     schema.StringAttribute{Required: true, Description: "The attribute to write."},
+				"operation":      schema.StringAttribute{Required: true, Description: "`copy` keeps the source attribute, `move` removes it.", Validators: oneOf("copy", "move")},
+				"enabled":        schema.BoolAttribute{Optional: true, Computed: true, Description: "Whether the mapping applies. Defaults to `true`."},
+			},
+		},
+	}
+}
+
+func sourceDef() resourceDef {
+	return resourceDef{
+		typeName:   "source",
+		collection: "/v2/sources",
+		fields: map[string]field{
+			"platform":            {createOnly: true},
+			"allowed_signals":     {clearNull: true},
+			"resource_attributes": {json: true, jsonList: true},
+			"key_prefix":          {readOnly: true},
+			"secret":              {readOnly: true},
+		},
+		schema: schema.Schema{
+			Description: "A source of telemetry with its own ingest token, limits and attributes. The token is only returned on create and is stored in state: treat the state as sensitive. To rotate it, replace the resource.",
+			Attributes: map[string]schema.Attribute{
+				"id":   idAttribute("src"),
+				"name": schema.StringAttribute{Required: true, Description: "Display name."},
+				"platform": schema.StringAttribute{
+					Required:      true,
+					Description:   "What sends the data, e.g. `opentelemetry`, `nodejs`, `python`, `go`, `browser` or `kubernetes`. Changing it replaces the source.",
+					PlanModifiers: []planmodifier.String{stringplanmodifier.RequiresReplace()},
+				},
+				"description":         schema.StringAttribute{Optional: true, Description: "Free-form notes."},
+				"allowed_signals":     stringList("Signals the source may send: `traces`, `logs`, `metrics`, `sessions`, `events`. Unset allows all.", false),
+				"rate_limit_rps":      schema.Int64Attribute{Optional: true, Description: "Maximum requests per second. Unset means no limit."},
+				"resource_attributes": jsonAttribute("Resource attributes stamped on everything it sends, a list of `{ key, value, mode }`. `mode` is `set` (overwrite) or `default` (only when missing).", false, false),
+				"expires_at":          schema.StringAttribute{Optional: true, Description: "RFC 3339 time the token stops working. Unset means never."},
+				"key_prefix":          readOnlyString("The visible start of the token."),
+				"secret": schema.StringAttribute{
+					Computed: true, Sensitive: true,
+					Description:   "The `maple_src_…` ingest token. Empty for an imported source.",
+					PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
+				},
 			},
 		},
 	}
